@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b4bff'/%3E%3Ctext x='16' y='22' font-size='18' font-family='sans-serif' fill='white' text-anchor='middle'%3E%D8%B3%3C/text%3E%3C/svg%3E">
+<title>سمسار لعيبة — صفحة تجربة SDK</title>
+<style>
+  :root{--bg:#f4f5fb;--card:#fff;--ink:#0e1120;--muted:#6b7185;--brand:#5b4bff;--line:#e6e8f2}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Cairo","Noto Sans Arabic","Segoe UI",Tahoma,sans-serif;direction:rtl}
+  .wrap{max-width:720px;margin:0 auto;padding:18px}
+  .top{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+  .logo{width:38px;height:38px;border-radius:12px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:900}
+  .top b{font-size:16px}
+  .top small{display:block;color:var(--muted);font-size:11.5px;font-weight:600}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+  .card h2{margin:0 0 6px;font-size:15px}
+  .card p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.7}
+  .game{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+  .score{font-size:28px;font-weight:900;color:var(--brand)}
+  button.play{height:42px;padding:0 18px;border:0;border-radius:11px;background:var(--brand);color:#fff;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit}
+  button.play:hover{background:#4436d6}
+  .hint{font-size:11px;color:#a7abbb;margin-top:10px}
+  .label{font-size:11px;font-weight:800;color:#8b90a6;margin:0 0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="logo">س</div>
+    <div><b>سمسار لعيبة</b><small>لعبة تجريبية — بجرّب فيها كود الإعلانات</small></div>
+  </div>
+
+  <div class="card">
+    <h2>اللعبة</h2>
+    <p>اضغط "العب" واجمع نقط. الصفحة دي مجرد لعبة صغيرة عشان نتأكد إن الإعلان بيظهر جواها.</p>
+    <div class="game">
+      <div class="score" id="score">0</div>
+      <button class="play" id="play">العب</button>
+    </div>
+    <div class="hint">النقط بتتخزن في localStorage، ولو عايز تصفّرها امسح بيانات الصفحة.</div>
+  </div>
+
+  <p class="label">مساحة الإعلان (الموضع: banner)</p>
+
+  <!-- ====== كود الإعلانات: السطرين دول بس ====== -->
+  <script src="dmp-ads.js" data-key="dmp_live_demo_anas" data-placement="banner" data-debug="1"></script>
+  <div id="ad-slot"></div>
+  <!-- ====== نهاية كود الإعلانات ====== -->
+
+  <div class="card" style="margin-top:14px">
+    <h2>إحصائيات الإعلان (من localStorage)</h2>
+    <p id="stats">بستنى الإعلان يظهر...</p>
+  </div>
+
+</div>
+
+<script>
+  var score = Number(localStorage.getItem('dmp_demo_score') || 0);
+  var scoreEl = document.getElementById('score');
+  scoreEl.textContent = score;
+  document.getElementById('play').addEventListener('click', function () {
+    score += 1;
+    localStorage.setItem('dmp_demo_score', score);
+    scoreEl.textContent = score;
+  });
+
+  function paintStats() {
+    if (!window.DMPAds) return;
+    var s = window.DMPAds.stats();
+    document.getElementById('stats').textContent =
+      'ظهور: ' + s.total.impressions + ' · نقرات: ' + s.total.clicks + ' · CTR: ' + s.total.ctr + '%';
+  }
+  setTimeout(paintStats, 2200);
+  setInterval(paintStats, 1500);
+</script>
+</body>
+</html>
