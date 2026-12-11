@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بوابة الإدارة — مصمم يبقى مبرمج</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230e1120'/><text x='16' y='22' font-size='14' font-family='monospace' fill='white' text-anchor='middle'>&lt;/&gt;</text></svg>">
+<style>
+  body { background:#f4f5fb; }
+  .adminbar { background:#0e1120; color:#fff; }
+  .adminbar .topbar-in { height:64px }
+  .adminbar .logo, .adminbar .logo:hover { color:#fff }
+  .adminbar .nav a { color:#c6cce2 }
+  .adminbar .nav a:hover { color:#fff }
+  .navlink { padding:8px 12px; border-radius:9px; font-size:13.5px; font-weight:700; color:#c6cce2; cursor:pointer; white-space:nowrap }
+  .navlink.active { background:rgba(91,75,255,.35); color:#fff }
+  .navlink:hover { background:rgba(255,255,255,.08); color:#fff }
+  .shell { max-width:1180px; margin:0 auto; padding:20px 16px 70px }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px }
+  @media (max-width:900px){ .kpis{grid-template-columns:1fr 1fr} }
+  .chipsbar { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; margin-bottom:14px }
+</style>
+</head>
+<body>
+<header class="topbar adminbar">
+  <div class="wrap topbar-in" style="max-width:1180px">
+    <a class="logo" href="index.html">
+      <span class="logo-mark" style="background:linear-gradient(135deg,#2a2f52,#1b2140)"><span>&lt;/&gt;</span></span>
+      مصمم يبقى مبرمج
+    </a>
+    <div class="row" style="gap:4px;overflow-x:auto" id="nav"></div>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="row-between" style="margin-bottom:18px;flex-wrap:wrap;gap:10px">
+    <div>
+      <h1 id="title" style="font-size:23px">نظرة عامة</h1>
+      <p id="sub" class="muted small" style="margin-top:4px">كل حاجة على الشبكة من مكان واحد.</p>
+    </div>
+    <span class="badge badge-brand">دخول الإدارة مفتوح (ديمو)</span>
+  </div>
+  <div id="pane"></div>
+</main>
+
+<script src="assets/store.js"></script>
+<script>
+const A = DemoAPI;
+const pane = document.getElementById('pane');
+const nav = document.getElementById('nav');
+const PLACE = Object.fromEntries(A.placements.map(p => [p.key, p.label]));
+const PLAT = A.platforms;
+
+let view = 'overview';
+let campFilter = 'pending';
+
+const TITLES = {
+  overview: ['نظرة عامة', 'كل حاجة على الشبكة من مكان واحد.'],
+  campaigns: ['الحملات', 'راجع الحملات، أكّد الدفع، ووزّعها على التطبيقات بأوزان.'],
+  payouts: ['المستحقات', 'نصيب كل تطبيق من كل حملة، وتسجيل التحويلات.'],
+  publishers: ['أصحاب التطبيقات', 'الحسابات والتطبيقات والأرباح.'],
+  advertisers: ['المعلنون', 'الشركات والحملات والميزانيات.'],
+  apps: ['التطبيقات', 'كل التطبيقات المسجلة وحالتها.'],
+};
+
+function toast(msg, type) {
+  let w = document.querySelector('.toast-wrap');
+  if (!w) { w = document.createElement('div'); w.className = 'toast-wrap'; document.body.appendChild(w); }
+  const t = document.createElement('div');
+  t.className = 'toast ' + (type || '');
+  t.textContent = msg;
+  w.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3200);
+}
+function modal(body, size) {
+  const back = document.createElement('div');
+  back.className = 'modal-back';
+  back.innerHTML = '<div class="modal ' + (size === 'lg' ? 'modal-lg' : '') + '">' + body + '</div>';
+  document.body.appendChild(back);
+  back.addEventListener('mousedown', (e) => { if (e.target === back) back.remove(); });
+  back.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => back.remove()));
+  return back;
+}
+function badge(map, key) {
+  const m = map[key] || ['badge', key];
+  return `<span class="badge ${m[0]}">${m[1]}</span>`;
+}
+function bars(series) {
+  if (!series || !series.length) return '<p class="small muted">مفيش بيانات لسه.</p>';
+  const max = Math.max(1, ...series.map(d => d.impressions));
+  return '<div class="bars">' + series.map(d =>
+    `<div class="b" data-tip="${d.day}: ${A.num(d.impressions)} ظهور · ${A.num(d.clicks)} نقرة">
+      <i style="height:${Math.max(3, Math.round(d.impressions / max * 100))}%"></i>
+      <i class="clk" style="height:${Math.max(2, Math.round(d.clicks / max * 100))}%"></i></div>`).join('') + '</div>';
+}
+
+/* ---------- الهيدر ---------- */
+function renderNav() {
+  nav.innerHTML = Object.entries(TITLES).map(([k, v]) =>
+    `<div class="navlink ${view === k ? 'active' : ''}" data-go="${k}">${v[0]}</div>`).join('');
+  nav.querySelectorAll('[data-go]').forEach(n => n.onclick = () => { view = n.dataset.go; render(); window.scrollTo(0, 0); });
+}
+
+/* ---------- الشاشات ---------- */
+function render() {
+  renderNav();
+  document.getElementById('title').textContent = TITLES[view][0];
+  document.getElementById('sub').textContent = TITLES[view][1];
+  if (view === 'overview') return renderOverview();
+  if (view === 'campaigns') return renderCampaigns();
+  if (view === 'payouts') return renderPayouts();
+  if (view === 'publishers') return renderPublishers();
+  if (view === 'advertisers') return renderAdvertisers();
+  if (view === 'apps') return renderApps();
+}
+
+function renderOverview() {
+  const ov = A.adminOverview();
+  const t = ov.totals;
+  pane.innerHTML = `
+    <div class="kpis">
+      <div class="card stat"><div class="lbl">أصحاب تطبيقات</div><div class="val">${A.num(t.publishers)}</div></div>
+      <div class="card stat"><div class="lbl">معلنون</div><div class="val">${A.num(t.advertisers)}</div></div>
+      <div class="card stat"><div class="lbl">التطبيقات</div><div class="val">${A.num(t.apps)}</div></div>
+      <div class="card stat"><div class="lbl">حملات معلّقة</div><div class="val">${A.num(t.pending)}</div><div class="delta">${t.payments_claimed ? t.payments_claimed + ' دفع بانتظار التأكيد' : 'مفيش مدفوعات معلّقة'}</div></div>
+      <div class="card stat"><div class="lbl">حملات شغالة</div><div class="val">${A.num(t.active_campaigns)}</div></div>
+      <div class="card stat"><div class="lbl">ميزانيات شغالة</div><div class="val" style="font-size:21px">${A.egp(t.budget_total)}</div></div>
+      <div class="card stat"><div class="lbl">نصيب المنصة (${A.settings.platformShare}%)</div><div class="val" style="font-size:21px;color:var(--brand-dark)">${A.egp(t.platform_revenue)}</div></div>
+      <div class="card stat"><div class="lbl">مستحقات معلّقة</div><div class="val" style="font-size:21px">${A.egp(t.payouts_pending)}</div><div class="delta">اتحول ${A.egp(t.payouts_paid)}</div></div>
+    </div>
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-head"><h3>آخر 14 يوم</h3><span class="tiny muted">ظهور / نقرات</span></div>
+      <div class="card-pad">${bars(ov.series)}</div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>أكتر التطبيقات ظهورًا</h3></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>التطبيق</th><th>المنصة</th><th>صاحب التطبيق</th><th>ظهور</th><th>نقرات</th><th>مستحق</th></tr></thead>
+        <tbody>${ov.topApps.map(a => `<tr>
+          <td><b>${A.esc(a.name)}</b></td>
+          <td class="small">${A.esc(PLAT[a.platform] || a.platform)}</td>
+          <td class="small muted">${A.esc(a.email)}</td>
+          <td class="small">${A.num(a.impressions)}</td>
+          <td class="small">${A.num(a.clicks)}</td>
+          <td class="small"><b>${A.egp(a.earn)}</b></td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+    </div>`;
+}
+
+function renderCampaigns() {
+  const filters = [['pending', 'معلّقة'], ['approved', 'شغالة'], ['rejected', 'مرفوضة'], ['awaiting_payment', 'بانتظار الدفع'], ['all', 'الكل']];
+  let list = A.adminCampaigns(campFilter === 'awaiting_payment' ? 'all' : campFilter);
+  if (campFilter === 'awaiting_payment') list = list.filter(c => c.payment_status === 'claimed');
+
+  pane.innerHTML = `
+    <div class="chipsbar">${filters.map(([k, l]) => `<button class="chip ${campFilter === k ? 'active' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+    ${list.length ? `<div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>الحملة</th><th>المعلن</th><th>الموضع</th><th>الميزانية</th><th>الحالة</th><th>الدفع</th><th>توزيع</th><th>ظهور</th><th></th></tr></thead>
+      <tbody>${list.map(c => `<tr>
+        <td><div class="row" style="gap:10px">
+          ${c.image_url ? `<img src="${A.esc(c.image_url)}" style="width:40px;height:40px;border-radius:8px;object-fit:cover">` : ''}
+          <div><b>${A.esc(c.title)}</b><div class="tiny muted mono">${A.code(c.id)}</div></div>
+        </div></td>
+        <td class="small">${A.esc(c.advertiser_company || c.advertiser_name)}<div class="tiny muted">${A.esc(c.advertiser_email)}</div></td>
+        <td><span class="badge badge-brand">${A.esc(PLACE[c.placement] || c.placement)}</span></td>
+        <td class="small"><b>${A.egp(c.budget)}</b></td>
+        <td>${badge(A.campaignStatus, c.status)}</td>
+        <td>${badge(A.payStatus, c.payment_status)}${c.payment_ref ? `<div class="tiny muted mono">${A.esc(c.payment_ref)}</div>` : ''}</td>
+        <td class="small">${c.apps_count} تطبيق</td>
+        <td class="small">${A.num(c.impressions)}</td>
+        <td><div class="td-actions" style="flex-wrap:wrap">
+          ${c.payment_status === 'claimed' ? `<button class="btn btn-sm" style="background:var(--mint)" data-pay-review="${c.id}">تأكيد الدفع</button>` : ''}
+          <button class="btn btn-sm" data-dist="${c.id}">${c.apps_count ? 'تعديل التوزيع' : 'مراجعة وتوزيع'}</button>
+          ${c.status === 'approved' ? `<button class="btn btn-ghost btn-sm" data-status="${c.id}:paused">إيقاف</button>` : ''}
+          ${c.status === 'paused' ? `<button class="btn btn-ghost btn-sm" data-status="${c.id}:approved">تشغيل</button>` : ''}
+          ${c.status === 'pending' ? `<button class="btn btn-danger btn-sm" data-reject="${c.id}">رفض</button>` : ''}
+        </div></td>
+      </tr>`).join('')}</tbody>
+    </table></div></div>`
+    : '<div class="card empty"><div class="big">✓</div><h4>مفيش حملات هنا</h4><p>كل الحملات في الحالة دي اتعالجت.</p></div>'}
+  `;
+
+  pane.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { campFilter = b.dataset.f; renderCampaigns(); });
+  pane.querySelectorAll('[data-pay-review]').forEach(b => b.onclick = () => openPaymentReview(b.dataset.payReview));
+  pane.querySelectorAll('[data-dist]').forEach(b => b.onclick = () => openDistribute(b.dataset.dist));
+  pane.querySelectorAll('[data-reject]').forEach(b => b.onclick = () => openReject(b.dataset.reject));
+  pane.querySelectorAll('[data-status]').forEach(b => b.onclick = () => {
+    const [id, st] = b.dataset.status.split(':');
+    A.setStatus(id, st); toast('اتحدث ✓', 'ok'); renderCampaigns();
+  });
+}
+
+function openPaymentReview(id) {
+  const c = A.campaign(id);
+  const m = modal(`
+    <div class="modal-head"><h3>تأكيد دفع الحملة</h3><button class="close-x" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="card card-pad" style="background:var(--surface-2);padding:14px 16px;margin-bottom:16px">
+        <b>${A.esc(c.title)}</b>
+        <div class="tiny muted">${A.esc(c.advertiser_company || c.advertiser_name)} · ${A.egp(c.budget)}</div>
+        <div class="tiny muted" style="margin-top:6px">رقم الحملة: <b class="mono">${A.code(c.id)}</b> · المعلن بلّغ إنه بعت على واتساب</div>
+        <div class="tiny muted" style="margin-top:4px">تواصل: ${A.esc(c.contact_name || '')} · <span class="mono">${A.esc(c.contact_phone || '')}</span> · ${A.esc(c.contact_email || '')}</div>
+        <a class="small" href="${A.esc(c.whatsapp)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px">افتح محادثة واتساب الحملة</a>
+      </div>
+      <div class="field"><label>ملاحظة (اختياري)</label><input class="input" id="note" placeholder="مثال: اتأكد استلام المبلغ."></div>
+      <p class="tiny muted">بعد التأكيد تقدر توزّع الحملة وتشغّلها. قبل كده الإعلان مش بيظهر في أي تطبيق.</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="confirm">تأكيد استلام المبلغ</button>
+      <button class="btn btn-danger" id="rejectPay">رفض التحويل</button>
+      <button class="btn btn-ghost" data-close>إلغاء</button>
+    </div>`);
+  m.querySelector('#confirm').onclick = () => {
+    A.confirmPayment(id, m.querySelector('#note').value);
+    m.remove(); toast('الدفع اتأكد ✓', 'ok'); renderCampaigns();
+  };
+  m.querySelector('#rejectPay').onclick = () => {
+    A.rejectPayment(id, m.querySelector('#note').value);
+    m.remove(); toast('التحويل اترفض', 'ok'); renderCampaigns();
+  };
+}
+
+function openDistribute(id) {
+  const c = A.campaign(id);
+  const apps = A.allApps();
+  const current = new Map(c.distribution.map(d => [d.app_id, d.weight]));
+
+  const m = modal(`
+    <div class="modal-head"><h3>توزيع الحملة على التطبيقات</h3><button class="close-x" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="card card-pad" style="background:var(--surface-2);padding:14px 16px;margin-bottom:14px">
+        <div class="row" style="gap:12px;align-items:flex-start">
+          ${c.image_url ? `<img src="${A.esc(c.image_url)}" style="width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none">` : ''}
+          <div style="min-width:0">
+            <b>${A.esc(c.title)}</b>
+            <div class="tiny muted">${A.esc(c.advertiser_company || c.advertiser_name)} · ${A.esc(PLACE[c.placement] || c.placement)} · <b>${A.egp(c.budget)}</b></div>
+            <div class="tiny muted">${A.esc(c.body || '')}</div>
+          </div>
+        </div>
+      </div>
+      ${c.payment_status !== 'paid' ? `<div class="card card-pad" style="background:var(--danger-soft);border-color:#f3c9c9;padding:12px 14px;margin-bottom:14px">
+        <b style="color:var(--danger)">الحملة مش مدفوعة.</b> <span class="small">لازم تأكيد الدفع الأول قبل ما تشتغل.</span></div>` : ''}
+      <div class="row-between" style="margin-bottom:8px">
+        <div class="tiny muted" style="font-weight:700">اختار التطبيقات وحدد وزن كل تطبيق</div>
+        <button class="btn btn-ghost btn-sm" id="all">تحديد الكل</button>
+      </div>
+      <div class="table-wrap" style="max-height:290px;overflow-y:auto">
+        <table><thead><tr><th></th><th>التطبيق</th><th>ظهوره</th><th>الوزن</th><th>النصيب</th><th>هياخد</th></tr></thead>
+          <tbody id="rows">${apps.map(a => `<tr data-app="${a.id}">
+            <td><input type="checkbox" class="chk" ${current.has(a.id) ? 'checked' : ''}></td>
+            <td><b>${A.esc(a.name)}</b><div class="tiny muted">${A.esc(PLAT[a.platform] || a.platform)} · ${A.esc(a.publisher_email)}</div></td>
+            <td class="small">${A.num(a.impressions)}</td>
+            <td style="width:100px"><input class="input w" type="number" min="1" max="1000" value="${current.get(a.id) || 10}" style="height:34px;padding:4px 10px" dir="ltr"></td>
+            <td class="small share" style="font-weight:700">—</td>
+            <td class="small money">—</td>
+          </tr>`).join('')}</tbody></table>
+      </div>
+      <div class="field" style="margin-top:14px"><label>ملاحظة للمعلن (اختياري)</label><input class="input" id="note" value="${A.esc(c.admin_note || '')}" placeholder="مثال: اتوزعت على 3 تطبيقات."></div>
+      <div class="card card-pad" style="background:var(--brand-soft);border:0;padding:12px 14px">
+        <div class="row-between small" style="flex-wrap:wrap;gap:8px">
+          <span>مبلغ الحملة: <b>${A.egp(c.budget)}</b></span>
+          <span>نصيب المنصة (${A.settings.platformShare}%): <b>${A.egp(c.platform_cut)}</b></span>
+          <span>للتطبيقات: <b>${A.egp(c.apps_pool)}</b></span>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="save">حفظ التوزيع وتشغيل الحملة</button>
+      <button class="btn btn-ghost" data-close>إلغاء</button>
+    </div>`, 'lg');
+
+  const rows = m.querySelector('#rows');
+  function recompute() {
+    const all = [...rows.querySelectorAll('tr')];
+    const picked = all.filter(r => r.querySelector('.chk').checked);
+    const total = picked.reduce((s, r) => s + Math.max(1, Number(r.querySelector('.w').value) || 1), 0);
+    all.forEach(r => {
+      const on = r.querySelector('.chk').checked;
+      const w = Math.max(1, Number(r.querySelector('.w').value) || 1);
+      if (!on || !total) { r.querySelector('.share').textContent = '—'; r.querySelector('.money').textContent = '—'; r.style.opacity = .55; return; }
+      r.style.opacity = 1;
+      const share = (w / total) * 100;
+      r.querySelector('.share').textContent = share.toFixed(1) + '%';
+      r.querySelector('.money').textContent = A.egp((c.apps_pool * share) / 100);
+    });
+  }
+  rows.addEventListener('input', recompute);
+  rows.addEventListener('change', recompute);
+  m.querySelector('#all').onclick = () => {
+    const chks = [...rows.querySelectorAll('.chk')];
+    const allOn = chks.every(c => c.checked);
+    chks.forEach(c => c.checked = !allOn);
+    recompute();
+  };
+  recompute();
+
+  m.querySelector('#save').onclick = () => {
+    const items = [...rows.querySelectorAll('tr')].filter(r => r.querySelector('.chk').checked)
+      .map(r => ({ app_id: r.dataset.app, weight: Math.max(1, Number(r.querySelector('.w').value) || 1) }));
+    if (!items.length) return toast('اختار تطبيق واحد على الأقل', 'err');
+    const r1 = A.distribute(id, items, m.querySelector('#note').value);
+    if (r1.error) return toast(r1.error, 'err');
+    const r2 = A.approve(id);
+    if (r2.error) { toast(r2.error, 'err'); m.remove(); renderCampaigns(); return; }
+    m.remove(); toast('الحملة اتوزعت وشغالة ✓', 'ok'); renderCampaigns();
+  };
+}
+
+function openReject(id) {
+  const m = modal(`
+    <div class="modal-head"><h3>رفض الحملة</h3><button class="close-x" data-close>✕</button></div>
+    <div class="modal-body">
+      <div class="field"><label>سبب الرفض (المعلن هيشوفه)</label><textarea class="textarea" id="note" placeholder="مثال: المحتوى مخالف لسياسة الإعلانات."></textarea></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-danger" id="go">رفض الحملة</button>
+      <button class="btn btn-ghost" data-close>إلغاء</button>
+    </div>`);
+  m.querySelector('#go').onclick = () => {
+    A.reject(id, m.querySelector('#note').value);
+    m.remove(); toast('الحملة اترفضت', 'ok'); renderCampaigns();
+  };
+}
+
+function renderPayouts() {
+  const list = A.payouts();
+  pane.innerHTML = `
+    <div class="row-between" style="margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <p class="small muted">المستحقات بتتحسب بنصيب المنصة الحالي (${A.settings.platformShare}%).</p>
+      <button class="btn btn-ghost btn-sm" id="recalc">↻ إعادة حساب المستحقات</button>
+    </div>
+    ${list.length ? `<div class="card"><div class="table-wrap"><table>
+      <thead><tr><th>التطبيق</th><th>صاحب التطبيق</th><th>الحملة</th><th>المبلغ</th><th>ظهور</th><th>نقرات</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${list.map(p => `<tr>
+        <td><b>${A.esc(p.app_name)}</b></td>
+        <td class="small">${A.esc(p.publisher_name)}<div class="tiny muted">${A.esc(p.publisher_email)}</div></td>
+        <td class="small">${A.esc(p.campaign_title)}</td>
+        <td><b>${A.egp(p.amount)}</b></td>
+        <td class="small">${A.num(p.impressions)}</td>
+        <td class="small">${A.num(p.clicks)}</td>
+        <td>${p.status === 'paid' ? '<span class="badge badge-ok">اتحولت</span>' : '<span class="badge badge-warn">مستحقة</span>'}</td>
+        <td>${p.status !== 'paid' ? `<button class="btn btn-ghost btn-sm" data-pay="${p.id}">تسجيل التحويل</button>` : ''}</td>
+      </tr>`).join('')}</tbody>
+    </table></div></div>`
+    : '<div class="card empty"><h4>مفيش مستحقات</h4><p>المستحقات بتتولد لما توزّع حملة على تطبيقات.</p></div>'}`;
+  pane.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => {
+    A.markPaid(b.dataset.pay); toast('اتسجل التحويل ✓', 'ok'); renderPayouts();
+  });
+  document.getElementById('recalc').onclick = () => {
+    A.recomputeAll(); toast('اتعاد حساب المستحقات ✓', 'ok'); renderPayouts();
+  };
+}
+
+function renderPublishers() {
+  const list = A.publishers();
+  pane.innerHTML = list.length ? `<div class="card"><div class="table-wrap"><table>
+    <thead><tr><th>الاسم</th><th>الإيميل</th><th>تطبيقات</th><th>ظهور</th><th>نقرات</th><th>إجمالي المستحق</th><th>لسه مستلم</th></tr></thead>
+    <tbody>${list.map(p => `<tr>
+      <td><div class="row" style="gap:10px"><div class="avatar">${A.esc(p.name.charAt(0))}</div><b>${A.esc(p.name)}</b></div></td>
+      <td class="small muted">${A.esc(p.email)}</td>
+      <td class="small">${p.apps}</td>
+      <td class="small">${A.num(p.impressions)}</td>
+      <td class="small">${A.num(p.clicks)}</td>
+      <td class="small"><b>${A.egp(p.earn)}</b></td>
+      <td class="small">${A.egp(p.pending)}</td>
+    </tr>`).join('')}</tbody></table></div></div>` : '<div class="card empty"><p>مفيش أصحاب تطبيقات لسه.</p></div>';
+}
+
+function renderAdvertisers() {
+  const list = A.advertisers();
+  pane.innerHTML = list.length ? `<div class="card"><div class="table-wrap"><table>
+    <thead><tr><th>الشركة</th><th>المسؤول</th><th>الإيميل</th><th>الهاتف</th><th>حملات</th><th>ميزانيات</th><th>ظهور</th></tr></thead>
+    <tbody>${list.map(a => `<tr>
+      <td><b>${A.esc(a.company || '—')}</b></td>
+      <td class="small">${A.esc(a.name)}</td>
+      <td class="small muted">${A.esc(a.email)}</td>
+      <td class="small mono">${A.esc(a.phone || '—')}</td>
+      <td class="small">${a.campaigns}</td>
+      <td class="small"><b>${A.egp(a.budget)}</b></td>
+      <td class="small">${A.num(a.impressions)}</td>
+    </tr>`).join('')}</tbody></table></div></div>` : '<div class="card empty"><p>مفيش معلنين لسه.</p></div>';
+}
+
+function renderApps() {
+  const list = A.allApps();
+  pane.innerHTML = list.length ? `<div class="card"><div class="table-wrap"><table>
+    <thead><tr><th>التطبيق</th><th>المنصة</th><th>صاحب التطبيق</th><th>حملات</th><th>ظهور</th><th>نقرات</th><th>مستحق</th></tr></thead>
+    <tbody>${list.map(a => `<tr>
+      <td><b>${A.esc(a.name)}</b>${a.website ? `<div class="tiny muted">${A.esc(a.website)}</div>` : ''}</td>
+      <td class="small">${A.esc(PLAT[a.platform] || a.platform)}</td>
+      <td class="small">${A.esc(a.publisher_name)}<div class="tiny muted">${A.esc(a.publisher_email)}</div></td>
+      <td class="small">${a.campaigns_count}</td>
+      <td class="small">${A.num(a.impressions)}</td>
+      <td class="small">${A.num(a.clicks)}</td>
+      <td class="small"><b>${A.egp(a.earn)}</b></td>
+    </tr>`).join('')}</tbody></table></div></div>` : '<div class="card empty"><p>مفيش تطبيقات لسه.</p></div>';
+}
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مصمم يبقى مبرمج — نسخة ديمو</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%235b4bff'/><text x='16' y='22' font-size='14' font-family='monospace' fill='white' text-anchor='middle'>&lt;/&gt;</text></svg>">
+<style>
+  .pick { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:26px }
+  .pick a { display:block; text-decoration:none; color:inherit; transition:.2s }
+  .pick a:hover { transform:translateY(-3px) }
+  .pick .card { padding:26px; height:100% }
+  .pick h3 { font-size:19px; margin-bottom:8px }
+  .pick p { color:var(--muted); font-size:14px }
+  .pick .ic { width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:20px;margin-bottom:14px }
+  @media (max-width:760px){ .pick{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div class="wrap" style="max-width:860px; padding-top:56px; padding-bottom:60px">
+  <a class="logo" href="index.html">
+    <span class="logo-mark"><span>&lt;/&gt;</span></span>
+    مصمم يبقى مبرمج
+  </a>
+
+  <h1 style="font-size:34px; margin-top:34px; letter-spacing:-1px">نسخة ديمو جاهزة للتجربة</h1>
+  <p class="muted" style="margin-top:10px; font-size:16px; line-height:1.8">
+    موقعين ويب على نفس المنطق: تطبيق العملاء (صاحب التطبيق + المعلن) وبوابة الإدارة.
+    النسخة دي بتشتغل كلها في المتصفح من غير أي سيرفر، والبيانات بتتحفظ في المتصفح نفسه.
+  </p>
+
+  <div class="pick">
+    <a href="client.html">
+      <div class="card">
+        <div class="ic" style="background:var(--brand-soft); color:var(--brand-dark)">▦</div>
+        <h3>تطبيق العملاء</h3>
+        <p>صاحب التطبيق يسجل ويضيف تطبيقه وياخد المفتاح والكود، والمعلن يعمل حملة ويدفع بالواتساب.</p>
+        <div class="row" style="margin-top:16px; gap:8px">
+          <span class="badge badge-brand">تسجيل ودخول</span>
+          <span class="badge">حملات</span>
+          <span class="badge">دفع واتساب</span>
+        </div>
+      </div>
+    </a>
+    <a href="admin.html">
+      <div class="card">
+        <div class="ic" style="background:#0e1120; color:#fff">⚙</div>
+        <h3>بوابة الإدارة</h3>
+        <p>مراجعة الحملات، تأكيد الدفع، التوزيع على التطبيقات بأوزان، والمستحقات وأرباح المنصة.</p>
+        <div class="row" style="margin-top:16px; gap:8px">
+          <span class="badge badge-ok">تأكيد دفع</span>
+          <span class="badge">توزيع بأوزان</span>
+          <span class="badge">50 / 50</span>
+        </div>
+      </div>
+    </a>
+  </div>
+
+  <div class="card card-pad" style="margin-top:26px; background:var(--surface-2)">
+    <div class="row-between" style="flex-wrap:wrap; gap:12px">
+      <div>
+        <b>حسابات جاهزة للتجربة</b>
+        <div class="small muted" style="margin-top:6px">
+          صاحب تطبيق: <span class="mono">anas@demo.com</span> · معلن: <span class="mono">sport@demo.com</span> · الباسورد: <span class="mono">demo1234</span>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="resetBtn">إعادة ضبط البيانات التجريبية</button>
+    </div>
+  </div>
+
+  <p class="tiny muted" style="margin-top:22px; line-height:1.9">
+    نسخة عرض: البيانات محفوظة في متصفحك بس، ومفيش أي سيرفر أو API حقيقي. بوابة الإدارة مفتوحة من غير باسورد زي ما اتطلب للتجربة.
+  </p>
+</div>
+
+<script src="assets/store.js"></script>
+<script>
+document.getElementById('resetBtn').onclick = () => {
+  if (confirm('هترجع البيانات التجريبية من الأول. تكمل؟')) {
+    DemoAPI.reset();
+    location.reload();
+  }
+};
+</script>
+</body>
+</html>
