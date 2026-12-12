@@ -38,6 +38,7 @@
   };
 
   var mounted = false;
+  var lastSource = null;
 
   /* ---------------- تخزين ---------------- */
   function readJSON(k, fallback) {
@@ -97,6 +98,32 @@
       if (!r.ok) throw new Error('dmp_feed_http_' + r.status);
       return r.json();
     });
+  }
+
+  /** بيانات مضمّنة جاهزة (من dmp-ads.data.js) — شغالة حتى لو الصفحة من file:// */
+  function inlineData() {
+    var d = global.DMP_ADS_DATA;
+    return d && Object.prototype.toString.call(d.ads) === '[object Array]' ? d : null;
+  }
+
+  function explainError(err) {
+    var reason = (err && err.message) || String(err);
+    if (location.protocol === 'file:') {
+      return {
+        short:
+          'الإعلان مش ظاهر: الصفحة مفتوحة من الجهاز (file://) والمتصفح بيمنع قراءة ads.json. ' +
+          'ضيف dmp-ads.data.js قبل dmp-ads.js.',
+        full:
+          'مش قادر يقرا ads.json لأن الصفحة مفتوحة من الجهاز (file://) والمتصفح بيمنع القراءة. ' +
+          'الحل: ضيف السطر ده قبل سكريبت dmp-ads.js:  <script src=".../sdk/dmp-ads.data.js"><\/script>'
+      };
+    }
+    return {
+      short: 'الإعلان مش ظاهر: تعذّر تحميل بيانات الإعلانات (' + reason + '). شوف الكونسول.',
+      full:
+        'تعذّر تحميل ads.json من ' + FEED_URL + ' (' + reason + '). ' +
+        'لو اللعبة على دومين تاني، استخدم dmp-ads.data.js بدل الـfetch.'
+    };
   }
 
   function activeAds(feed, placement) {
@@ -165,6 +192,14 @@
     '.dmp-ad.dmp-fmt-banner .dmp-cta{height:34px;padding:0 14px;flex:none}',
     '.dmp-ad.dmp-fmt-banner .dmp-wa{display:none}',
     '.dmp-ad.dmp-fmt-banner .dmp-x{order:3;position:static;flex:none}',
+    '@media (max-width:520px){',
+    '  .dmp-ad.dmp-fmt-banner{flex-wrap:wrap}',
+    '  .dmp-ad.dmp-fmt-banner .dmp-in{flex-direction:column;align-items:stretch;gap:8px}',
+    '  .dmp-ad.dmp-fmt-banner .dmp-title,.dmp-ad.dmp-fmt-banner .dmp-body{white-space:normal;overflow:visible;text-overflow:clip}',
+    '  .dmp-ad.dmp-fmt-banner .dmp-cta{width:100%;justify-content:center;height:38px}',
+    '  .dmp-ad.dmp-fmt-banner .dmp-x{align-self:flex-start}',
+    '  .dmp-ad .dmp-in{padding:12px 14px}',
+    '}',
     '.dmp-ad.dmp-fmt-sidebar .dmp-thumb{height:132px}',
     '.dmp-ad.dmp-fmt-interstitial{max-width:380px;margin:0 auto}',
     '.dmp-ad.dmp-fmt-interstitial .dmp-thumb{height:170px}',
@@ -345,9 +380,17 @@
     }
     if (mounted && !opts.force) return Promise.resolve(null);
 
-    return fetchFeed().then(function (feed) {
+    var inline = inlineData();
+    var loaded = inline ? Promise.resolve(inline) : fetchFeed();
+    lastSource = inline ? 'inline' : 'fetch';
+    if (CFG.debug) {
+      console.info('[DMPAds] مصدر البيانات: ' + (inline ? 'dmp-ads.data.js (مضمّنة، من غير fetch)' : FEED_URL));
+    }
+
+    return loaded.then(function (feed) {
+      var base = (feed && feed.__base) || FEED_URL;
       var ads = activeAds(feed, CFG.placement).map(function (a) {
-        a.__base = FEED_URL;
+        if (!a.__base) a.__base = base;
         return a;
       });
       if (!ads.length) {
@@ -359,8 +402,9 @@
       render(ad, container, CFG.placement);
       return ad;
     }).catch(function (err) {
-      console.warn('[DMPAds] تعذّر تحميل ads.json من ' + FEED_URL + ' — ' + err.message);
-      debugNote(container, 'تعذّر تحميل ' + FEED_URL);
+      var info = explainError(err);
+      console.warn('[DMPAds] ' + info.full);
+      debugNote(container, info.short);
       return null;
     });
   }
@@ -371,6 +415,7 @@
     init: init,
     mount: init,
     feedUrl: function () { return FEED_URL; },
+    source: function () { return lastSource; },
     stats: function () {
       var stats = readJSON(LS.stats, {});
       var total = { impressions: 0, clicks: 0 };
